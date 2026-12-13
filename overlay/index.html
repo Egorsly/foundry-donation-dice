@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>Донат-кубы — оверлей</title>
+<style>
+  :root { --scale: 1; --gold: #f4cf73; --text: #fff3d2; --panel: rgba(22, 16, 30, 0.82); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: transparent; overflow: hidden; }
+  body { font-family: Georgia, "Times New Roman", serif; color: var(--text); padding: 12px; zoom: var(--scale); }
+  #list { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+  body.column #list { flex-direction: column; flex-wrap: nowrap; }
+  .char {
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 14px 8px 8px; min-width: 190px;
+    background: var(--panel); border: 2px solid rgba(244, 207, 115, 0.55); border-radius: 40px 14px 14px 40px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.55);
+    transition: border-color .3s, box-shadow .3s, opacity .3s;
+  }
+  .char.zero { opacity: 0.6; }
+  .char.armed { border-color: var(--gold); box-shadow: 0 0 16px rgba(255, 215, 110, 0.9); }
+  .char.bump { animation: bump .7s ease-out; }
+  @keyframes bump { 0% { transform: scale(1); } 35% { transform: scale(1.12); } 100% { transform: scale(1); } }
+  .portrait {
+    width: 56px; height: 56px; flex: none; border-radius: 50%; object-fit: cover; object-position: top;
+    border: 2px solid var(--gold); background: #120c1c;
+  }
+  .info { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .name { font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; text-shadow: 0 1px 3px #000; }
+  body.nonames .name { display: none; }
+  body.noportrait .portrait { display: none; }
+  body.noportrait .char { border-radius: 14px; padding-left: 14px; }
+  body.single { padding: 6px; }
+  body.single .char { min-width: 0; }
+  .dice { display: flex; gap: 4px; align-items: center; }
+  .dice img { width: 28px; height: 28px; transition: opacity .3s, filter .3s, transform .3s; }
+  .dice img.off { opacity: 0.22; filter: grayscale(1); transform: scale(0.82); }
+  .dice .num { font-size: 20px; font-weight: 700; margin-left: 2px; }
+  #toast {
+    position: fixed; left: 12px; right: 12px; bottom: 12px; display: flex; justify-content: center; pointer-events: none;
+  }
+  #toast div {
+    display: flex; align-items: center; gap: 10px; padding: 10px 18px; font-size: 20px;
+    background: var(--panel); border: 2px solid var(--gold); border-radius: 14px; box-shadow: 0 0 18px rgba(255, 215, 110, 0.7);
+    opacity: 0; transform: translateY(20px); transition: opacity .45s, transform .45s;
+  }
+  #toast div.show { opacity: 1; transform: translateY(0); }
+  #toast img { width: 36px; height: 36px; }
+  #toast b { color: var(--gold); }
+  #err { font: 14px sans-serif; color: #ffb4a8; background: rgba(0, 0, 0, 0.7); padding: 6px 10px; border-radius: 6px; display: none; }
+</style>
+</head>
+<body>
+<div id="list"></div>
+<div id="toast"><div></div></div>
+<div id="err"></div>
+<script>
+  // Оверлей читает worlds/<мир>/donation-dice/state.json, который пишет клиент ГМа.
+  const Q = new URLSearchParams(location.search);
+  const ROOT = "../../../";                       // корень Foundry относительно этой страницы
+  const WORLD = Q.get("world");
+  const POLL_MS = Math.max(500, Number(Q.get("poll")) || 2000);
+  const MAX_ICONS = 6;                            // больше — показываем «картинка × N»
+  const SHOW_EMPTY = Q.get("empty") !== "0";
+  // char=<id или имя> — только один персонаж (плашка под вебку игрока)
+  const ONLY = (Q.get("char") || "").trim().toLowerCase();
+  const SHOW_TOAST = Q.has("toast") ? Q.get("toast") !== "0" : !ONLY;   // в плашке одного героя строка по умолчанию выключена
+  const TOAST_MS = 7000;
+
+  document.documentElement.style.setProperty("--scale", Number(Q.get("scale")) || 1);
+  if (Q.get("layout") === "column") document.body.classList.add("column");
+  if (Q.get("names") === "0") document.body.classList.add("nonames");
+  if (Q.get("portrait") === "0") document.body.classList.add("noportrait");
+  if (ONLY) document.body.classList.add("single");
+
+  const list = document.getElementById("list");
+  const toast = document.querySelector("#toast div");
+  const err = document.getElementById("err");
+  const url = (p) => (/^(https?:|data:|\/)/.test(p || "") ? p : ROOT + (p || "icons/svg/mystery-man.svg"));
+  const prev = new Map();                         // id персонажа → прошлое число кубов
+  let lastT = null, toastTimer = null, fails = 0;
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+
+  function render(state) {
+    const die = url(state.dieImg);
+    const seen = new Set();
+    for (const c of state.characters) {
+      if (ONLY && c.id.toLowerCase() !== ONLY && c.name.toLowerCase() !== ONLY) continue;
+      if (!SHOW_EMPTY && c.count <= 0) continue;
+      seen.add(c.id);
+      let card = list.querySelector(`[data-id="${c.id}"]`);
+      if (!card) {
+        card = el("div", "char");
+        card.dataset.id = c.id;
+        card.append(el("img", "portrait"), el("div", "info"));
+        card.lastChild.append(el("div", "name"), el("div", "dice"));
+        list.append(card);
+      }
+      const img = card.querySelector(".portrait");
+      if (img.dataset.src !== c.img) { img.dataset.src = c.img; img.src = url(c.img); }
+      card.querySelector(".name").textContent = c.name;
+      card.classList.toggle("zero", c.count <= 0);
+      card.classList.toggle("armed", !!c.armed);
+
+      const dice = card.querySelector(".dice");
+      const key = `${c.count}/${state.max}/${die}`;
+      if (dice.dataset.key !== key) {
+        dice.dataset.key = key;
+        dice.replaceChildren();
+        if (state.max <= MAX_ICONS) {
+          for (let i = 0; i < state.max; i++) {
+            const d = el("img", i < c.count ? "" : "off");
+            d.src = die;
+            dice.append(d);
+          }
+        } else {
+          const d = el("img", c.count > 0 ? "" : "off");
+          d.src = die;
+          dice.append(d, el("span", "num", `× ${c.count}`));
+        }
+      }
+      if (prev.has(c.id) && c.count > prev.get(c.id)) {
+        card.classList.remove("bump");
+        void card.offsetWidth;
+        card.classList.add("bump");
+      }
+      prev.set(c.id, c.count);
+    }
+    for (const card of [...list.children]) if (!seen.has(card.dataset.id)) card.remove();
+
+    // всплывающая строка — только о событиях, случившихся при открытом оверлее
+    const t = state.last?.t ?? 0;
+    const mine = !ONLY || (state.last?.character || "").toLowerCase() === ONLY || state.characters.some(c => c.id.toLowerCase() === ONLY && c.name === state.last?.character);
+    if (lastT !== null && t > lastT && SHOW_TOAST && mine) showToast(state, die);
+    lastT = t;
+  }
+
+  function showToast(state, die) {
+    const l = state.last;
+    const img = el("img"); img.src = die;
+    const text = el("span");
+    text.append(el("b", "", l.donor), l.burned ? " дарит куб, но у " : ` дарит куб ${state.die} — `, el("b", "", l.character), l.burned ? " уже максимум" : "!");
+    toast.replaceChildren(img, text);
+    toast.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.classList.remove("show"), TOAST_MS);
+  }
+
+  async function tick() {
+    try {
+      const res = await fetch(`${ROOT}worlds/${encodeURIComponent(WORLD)}/donation-dice/state.json?t=${Date.now()}`, { cache: "no-store" });
+      if (!res.ok) throw new Error(res.status);
+      render(await res.json());
+      fails = 0; err.style.display = "none";
+    } catch (e) {
+      if (++fails >= 3) {
+        err.style.display = "block";
+        err.textContent = WORLD
+          ? "Нет данных: ГМ должен быть в мире, а в настройках модуля включено «Обновлять оверлей»."
+          : "В ссылке нет параметра world — скопируйте ссылку из настроек модуля.";
+      }
+    }
+  }
+  tick();
+  setInterval(tick, POLL_MS);
+</script>
+</body>
+</html>

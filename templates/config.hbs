@@ -1,0 +1,191 @@
+<form autocomplete="off">
+  <nav class="sheet-tabs tabs">
+    <a class="item" data-tab="main"><i class="fas fa-dice-d20"></i> Основное</a>
+    <a class="item" data-tab="chars"><i class="fas fa-users"></i> Персонажи</a>
+    <a class="item" data-tab="da"><i class="fas fa-plug"></i> DonationAlerts</a>
+    <a class="item" data-tab="obs"><i class="fas fa-video"></i> OBS</a>
+    <a class="item" data-tab="log"><i class="fas fa-list"></i> Журнал</a>
+  </nav>
+
+  <section class="dd-body">
+
+    {{!-- ── Основное ── --}}
+    <div class="tab" data-tab="main">
+      <div class="form-group">
+        <label>Модуль включён</label>
+        <input type="checkbox" name="enabled" {{checked enabled}}>
+      </div>
+      <div class="form-group">
+        <label>Сумма доната, от</label>
+        <input type="number" name="minAmount" value="{{minAmount}}" min="0" step="1">
+        <p class="notes">Один донат на эту сумму или больше — один куб. Сумма считается в основной валюте вашего DonationAlerts.</p>
+      </div>
+      <div class="form-group">
+        <label>Куб</label>
+        <select name="die">
+          {{#each dice}}<option value="{{id}}" {{#if selected}}selected{{/if}}>{{id}}</option>{{/each}}
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Максимум кубов у персонажа</label>
+        <input type="number" name="maxDice" value="{{maxDice}}" min="1" step="1">
+        <p class="notes">Куб сверх максимума сгорает.</p>
+      </div>
+      <div class="form-group">
+        <label>Картинка куба</label>
+        <div class="form-fields">
+          <img class="dd-die-preview" src="{{dieIcon}}" alt="">
+          <input type="text" name="dieImage" value="{{dieImage}}" placeholder="пусто — встроенная по типу куба">
+          <button type="button" data-dd="pick" data-tooltip="Выбрать файл"><i class="fas fa-file-import"></i></button>
+        </div>
+        <p class="notes">Показывается на кнопке BG3 HUD, в чате и в оверлее OBS.</p>
+      </div>
+
+      <h3>К каким броскам d20 можно прибавить куб</h3>
+      <div class="dd-checks">
+        {{#each rollTypes}}
+        <label class="checkbox"><input type="checkbox" name="rollTypes.{{id}}" {{checked on}}> {{label}}</label>
+        {{/each}}
+      </div>
+
+      <h3>Чат</h3>
+      <div class="form-group">
+        <label>Сообщать в чат о подарке и трате куба</label>
+        <input type="checkbox" name="chatPublic" {{checked chatPublic}}>
+      </div>
+      <div class="form-group">
+        <label>Шептать ГМу о донате без персонажа</label>
+        <input type="checkbox" name="gmNotes" {{checked gmNotes}}>
+        <p class="notes">Донат от порога, в тексте которого персонаж не найден: куб не выдаётся, ГМ видит заметку.</p>
+      </div>
+      {{#unless hasBg3}}
+      <p class="notification warning">BG3 HUD не активен — кнопки куба на панели нет. Заявить куб можно макросом: <code>game.modules.get("donation-dice").api.toggle(actor)</code></p>
+      {{/unless}}
+    </div>
+
+    {{!-- ── Персонажи ── --}}
+    <div class="tab" data-tab="chars">
+      <p class="notes">Отметьте, кому зрители могут дарить кубы. «Как пишут» — слова через запятую, по которым персонаж узнаётся в тексте доната; пусто — полное имя и первое слово имени. Падежи учитываются («Эльзе», «для Грима»).</p>
+      <table class="dd-chars">
+        <thead><tr><th></th><th></th><th>Персонаж</th><th>Как пишут в донате</th><th>Кубов</th></tr></thead>
+        <tbody>
+          {{#each characters}}
+          <tr class="{{#unless on}}dd-off{{/unless}}">
+            <td><input type="checkbox" name="char.{{id}}.on" {{checked on}}></td>
+            <td><img src="{{img}}" alt=""></td>
+            <td>{{name}}{{#unless player}} <i class="fas fa-user-slash" data-tooltip="Нет игрока-владельца"></i>{{/unless}}</td>
+            <td><input type="text" name="char.{{id}}.aliases" value="{{aliases}}" placeholder="{{name}}"></td>
+            <td><input type="number" name="char.{{id}}.count" value="{{count}}" min="0" step="1"></td>
+          </tr>
+          {{else}}
+          <tr><td colspan="5">В мире нет акторов типа «персонаж».</td></tr>
+          {{/each}}
+        </tbody>
+      </table>
+      <p class="notes">Число кубов можно править вручную — выдать или забрать куб без доната.</p>
+    </div>
+
+    {{!-- ── DonationAlerts ── --}}
+    <div class="tab" data-tab="da">
+      <div class="form-group">
+        <label>Состояние</label>
+        <div class="form-fields">
+          <span class="dd-status dd-st-{{daStatusClass}}">{{daStatus}}</span>
+          <button type="button" data-dd="reconnect"><i class="fas fa-rotate"></i> Сохранить и переподключить</button>
+        </div>
+      </div>
+      <div>
+        <div class="form-group">
+          <label>Токен виджета</label>
+          <input type="password" name="widgetToken" value="{{widgetToken}}" autocomplete="new-password">
+          <p class="notes">DonationAlerts → «Оповещения» → «Показать ссылку для встраивания». Токен — то, что в ссылке после <code>token=</code>. Это секрет: не показывайте его на стриме.</p>
+        </div>
+      </div>
+
+      <p class="notes">Подключается браузер ГМа, токены хранятся только в нём. Пока ГМ не в мире, донаты не засчитываются.</p>
+
+      <h3>Тестовый донат</h3>
+      <div class="form-group">
+        <label>Зритель и сумма</label>
+        <div class="form-fields">
+          <input type="text" name="testName" value="Тестовый зритель">
+          <input type="number" name="testAmount" value="{{minAmount}}" min="0" step="1">
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Сообщение</label>
+        <div class="form-fields">
+          <input type="text" name="testMessage" placeholder="Куб для …">
+          <button type="button" data-dd="test"><i class="fas fa-flask"></i> Отправить</button>
+        </div>
+        <p class="notes">Проходит весь путь, кроме самого DonationAlerts.</p>
+      </div>
+    </div>
+
+    {{!-- ── OBS ── --}}
+    <div class="tab" data-tab="obs">
+      <div class="form-group">
+        <label>Обновлять оверлей</label>
+        <input type="checkbox" name="overlayEnabled" {{checked overlayEnabled}}>
+      </div>
+      <h3>Конструктор ссылки</h3>
+      <div class="dd-ob" data-base="{{overlayUrl}}">
+        <div class="form-group">
+          <label>Кого показывать</label>
+          <select data-ob="char">
+            <option value="">Всех персонажей</option>
+            {{#each characters}}{{#if on}}<option value="{{id}}">Только {{name}} (под вебку)</option>{{/if}}{{/each}}
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Расположение</label>
+          <select data-ob="layout">
+            <option value="row">В ряд</option>
+            <option value="column">Столбцом</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Размер, %</label>
+          <input type="number" data-ob="scale" value="100" min="30" max="400" step="10">
+        </div>
+        <div class="dd-checks">
+          <label class="checkbox"><input type="checkbox" data-ob="portrait" checked> Портрет</label>
+          <label class="checkbox"><input type="checkbox" data-ob="names" checked> Имя</label>
+          <label class="checkbox"><input type="checkbox" data-ob="empty" checked> Показывать, когда кубов нет</label>
+          <label class="checkbox"><input type="checkbox" data-ob="toast" checked> Строка «зритель дарит куб»</label>
+        </div>
+        <div class="form-group">
+          <label>Готовая ссылка</label>
+          <div class="form-fields">
+            <input type="text" data-ob="out" value="{{overlayUrl}}" readonly>
+            <button type="button" data-dd="copy" data-ob="copy" data-text="{{overlayUrl}}"><i class="fas fa-copy"></i> Скопировать</button>
+          </div>
+        </div>
+      </div>
+      <p class="notes">В OBS: «Источники» → «Браузер», вставьте ссылку. Размер источника: все в ряд — примерно 1200×220, столбцом — 360×800, один персонаж под вебку — 260×80. Фон прозрачный. На каждого игрока — своя ссылка и свой источник.</p>
+    </div>
+
+    {{!-- ── Журнал ── --}}
+    <div class="tab" data-tab="log">
+      <table class="dd-log">
+        <thead><tr><th>Когда</th><th>Зритель</th><th>Сумма</th><th>Итог</th><th>Сообщение</th></tr></thead>
+        <tbody>
+          {{#each log}}
+          <tr class="dd-r-{{result}}">
+            <td>{{time}}</td><td>{{donor}}{{#if test}} <i class="fas fa-flask" data-tooltip="Тест"></i>{{/if}}</td>
+            <td>{{amount}} {{currency}}</td>
+            <td>{{resultText}}{{#if character}} → {{character}}{{/if}}</td><td>{{message}}</td>
+          </tr>
+          {{else}}
+          <tr><td colspan="5">Донатов пока не было.</td></tr>
+          {{/each}}
+        </tbody>
+      </table>
+      <button type="button" data-dd="clearLog"><i class="fas fa-eraser"></i> Очистить журнал</button>
+    </div>
+  </section>
+
+  <footer class="sheet-footer">
+    <button type="submit"><i class="fas fa-save"></i> Сохранить</button>
+  </footer>
+</form>

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>DonationAlerts → Foundry</title>
+<style>body{font-family:sans-serif;background:#1a1512;color:#e9dfc8;display:grid;place-items:center;height:100vh;margin:0}</style>
+</head>
+<body>
+<p id="msg">Передаю авторизацию в Foundry…</p>
+<script>
+  // Страница возврата OAuth: отдаёт токен из адреса окну Foundry и закрывается.
+  const msg = document.getElementById("msg");
+  if (window.opener && location.hash.includes("access_token")) {
+    window.opener.postMessage({ type: "donation-dice-oauth", hash: location.hash }, location.origin);
+    msg.textContent = "Готово, окно можно закрыть.";
+    setTimeout(() => window.close(), 400);
+  } else {
+    msg.textContent = "Токен не получен. Закройте окно и попробуйте ещё раз из настроек модуля.";
+  }
+</script>
+</body>
+</html>
